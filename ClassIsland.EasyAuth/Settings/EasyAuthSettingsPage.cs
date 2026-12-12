@@ -6,8 +6,10 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
 using ClassIsland.Core.Abstractions.Controls;
+using ClassIsland.Core.Abstractions.Services;
 using ClassIsland.Core.Attributes;
 using ClassIsland.EasyAuth.Services;
+using ClassIsland.Shared;
 
 namespace ClassIsland.EasyAuth.Settings;
 
@@ -31,6 +33,15 @@ public class EasyAuthSettingsPage : SettingsPageBase
     public const string PageId = "cn.amengbro.easyauth.settings";
 
     private readonly StackPanel _root = new() { Margin = new Thickness(18, 14, 18, 18), Spacing = 6 };
+
+    // —— 凭据入口引导 ——
+    private readonly TextBlock _openCredentialHint = new()
+    {
+        TextWrapping = TextWrapping.Wrap,
+        FontSize = 11,
+        Opacity = 0.8
+    };
+    private readonly Button _openCredentialButton = new() { Content = "打开凭据设置" };
 
     // —— 检测器开关 ——
     private readonly CheckBox _chkTamper = new() { Content = "完整性检测（只记录差异，不重启、不回滚）" };
@@ -107,6 +118,7 @@ public class EasyAuthSettingsPage : SettingsPageBase
         _copyTempButton.Click += async (_, _) => await CopyPlaintextAsync();
         _rebaselineButton.Click += (_, _) => Rebaseline();
         _auditButton.Click += (_, _) => ToggleAuditView();
+        _openCredentialButton.Click += (_, _) => OpenCredentialSettings();
     }
 
     /// <summary>搭界面。全部用代码构建，避免为插件引入 Avalonia XAML 编译链。</summary>
@@ -127,6 +139,22 @@ public class EasyAuthSettingsPage : SettingsPageBase
             Opacity = 0.7,
             Margin = new Thickness(0, 0, 0, 8)
         });
+
+        // —— 凭据入口引导（凭据页在宿主菜单里是隐藏的，必须给路径）——
+        _root.Children.Add(SectionTitle("配对 U 盘凭据"));
+        _root.Children.Add(new TextBlock
+        {
+            Text = "添加/编辑 U 盘密钥凭据请到「集控凭据设置」页面。该页在设置窗口左侧菜单里不显示，" +
+                   "手动进入：设置窗口右上角「···」→「集控选项…」→ 页面下方「密码保护设置…」。" +
+                   "也可以直接点下面的按钮跳转。",
+            FontSize = 11,
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.8
+        });
+        var credentialRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 4, 0, 0) };
+        credentialRow.Children.Add(_openCredentialButton);
+        credentialRow.Children.Add(_openCredentialHint);
+        _root.Children.Add(credentialRow);
 
         // —— 检测器开关 ——
         _root.Children.Add(SectionTitle("检测器开关"));
@@ -280,6 +308,31 @@ public class EasyAuthSettingsPage : SettingsPageBase
         _integrityStatus.Text = ok
             ? "已重建完整性基线，后续以当前凭据文件为准。"
             : "重建失败：找不到凭据文件，或没有读取权限。";
+    }
+
+    /// <summary>
+    /// 直接跳转到宿主的「集控凭据设置」页。
+    /// 该页在设置窗口左侧菜单里被 HideDefault 隐藏，手工路径很深；
+    /// 宿主提供 classisland:// 内部导航，插件通过 IAppHost 拿到服务即可唤起。
+    /// 服务不可用时退化为提示手工路径，绝不抛异常打断设置页。
+    /// </summary>
+    private void OpenCredentialSettings()
+    {
+        try
+        {
+            var nav = IAppHost.TryGetService<IUriNavigationService>();
+            if (nav == null)
+            {
+                _openCredentialHint.Text = "当前宿主不支持直接跳转，请按上面的路径手动进入。";
+                return;
+            }
+            nav.NavigateWrapped(new Uri("classisland://app/settings/management.credentials?ci_keepHistory=true"));
+            _openCredentialHint.Text = "";
+        }
+        catch (Exception ex)
+        {
+            _openCredentialHint.Text = $"跳转失败（{ex.GetType().Name}），请按上面的路径手动进入。";
+        }
     }
 
     private void ToggleAuditView()
